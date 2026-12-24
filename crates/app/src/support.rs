@@ -54,16 +54,21 @@ pub fn text(raw: &str, field: &str, max: usize) -> Result<String> {
     Ok(s)
 }
 
+/// Nature d'une catégorie `k`, y compris le cas hors budget.
+pub const KIND: &str = "iif(k.internal, 'transfer', k.kind)";
+
 pub fn kind_name(k: Kind) -> &'static str {
     match k {
         Kind::Income => "income",
         Kind::Expense => "expense",
+        Kind::Transfer => "transfer",
     }
 }
 pub fn kind(s: &str) -> Result<Kind> {
     match s {
         "income" => Ok(Kind::Income),
         "expense" => Ok(Kind::Expense),
+        "transfer" => Ok(Kind::Transfer),
         _ => refuse("Nature de catégorie inconnue."),
     }
 }

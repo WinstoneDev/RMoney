@@ -23,13 +23,15 @@ pub struct Transaction {
 pub enum Kind {
     Income,
     Expense,
+    /// Mouvement entre ses propres comptes : ni entrée, ni dépense.
+    Transfer,
 }
 
 impl Transaction {
     /// `None` pour un virement interne, hors budget. Sinon la catégorie
     /// décide, puis le lien de remboursement, puis le signe.
     pub fn kind(&self, category: Option<Kind>) -> Option<Kind> {
-        if self.transfer_id.is_some() {
+        if self.transfer_id.is_some() || category == Some(Kind::Transfer) {
             return None;
         }
         Some(match category {

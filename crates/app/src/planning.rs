@@ -40,7 +40,7 @@ fn budgets(c: &Connection, cur: Currency, from: Month, to: Month) -> Result<Vec<
         .collect();
     let on = budget_date(c)?;
     let mut q = c.prepare_cached(&format!(
-        "SELECT {TX}, k.kind FROM {TX_FROM} LEFT JOIN categories k ON k.id = t.category_id
+        "SELECT {TX}, {KIND} FROM {TX_FROM} LEFT JOIN categories k ON k.id = t.category_id
          WHERE a.currency = ?1 AND {on} BETWEEN ?2 AND ?3"
     ))?;
     let by_value = on != "t.booked_on";
@@ -70,7 +70,8 @@ fn budgets(c: &Connection, cur: Currency, from: Month, to: Month) -> Result<Vec<
 fn envelopes(c: &Connection, cur: Currency, month: Month) -> Result<BTreeMap<i64, i64>> {
     let mut q = c.prepare_cached(
         "SELECT category_id, amount_minor FROM envelopes e
-         WHERE currency = ?1 AND amount_minor > 0 AND month_from =
+         WHERE currency = ?1 AND amount_minor > 0
+            AND category_id IN (SELECT id FROM categories WHERE NOT internal) AND month_from =
             (SELECT max(month_from) FROM envelopes
              WHERE category_id = e.category_id AND currency = ?1 AND month_from <= ?2)",
     )?;
@@ -99,7 +100,7 @@ pub fn budget(c: &Connection, month_s: &str, cur: &str, today: Date) -> Result<V
         return refuse("Mois invalide.");
     };
     let env = envelopes(c, cur, month)?;
-    let mut q = c.prepare_cached("SELECT id, name, kind FROM categories")?;
+    let mut q = c.prepare_cached(&format!("SELECT k.id, k.name, {KIND} FROM categories k"))?;
     let mut lines = q
         .query_map([], |r| {
             Ok((r.get(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
@@ -151,7 +152,7 @@ pub fn set_envelope(
 ) -> Result<Value> {
     let (month, cur) = (month(month_s)?, currency(cur)?);
     let expense: bool = c.query_row(
-        "SELECT EXISTS (SELECT 1 FROM categories WHERE id = ?1 AND kind = 'expense')",
+        "SELECT EXISTS (SELECT 1 FROM categories WHERE id = ?1 AND kind = 'expense' AND NOT internal)",
         [category],
         |r| r.get(0),
     )?;
@@ -231,7 +232,9 @@ fn matches(s: &Stored, account: i64, merchant: &str, amount: i64) -> bool {
 fn seen_since(c: &Connection, from: Date) -> Result<Vec<Seen>> {
     let mut q = c.prepare_cached(
         "SELECT account_id, label_norm, booked_on, amount_minor FROM transactions
-         WHERE booked_on >= ?1 AND transfer_id IS NULL AND refund_of IS NULL ORDER BY booked_on",
+         WHERE booked_on >= ?1 AND transfer_id IS NULL AND refund_of IS NULL
+            AND (category_id IS NULL OR category_id IN (SELECT id FROM categories WHERE NOT internal))
+         ORDER BY booked_on",
     )?;
     let rows = q.query_map([from.to_string()], |r| {
         Ok(Seen {

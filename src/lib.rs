@@ -12,6 +12,7 @@ pub mod recurrence;
 pub mod reserve;
 pub mod scenario;
 pub mod text;
+pub mod transfer;
 pub mod treasury;
 
 fn err(e: impl std::fmt::Display) -> String {

@@ -47,7 +47,7 @@ impl Budget {
         }
         let n = t.amount_minor;
         match t.kind(category) {
-            None => return Ok(()),
+            None | Some(Kind::Transfer) => return Ok(()),
             Some(Kind::Income) => {
                 self.income = self.income.checked_add(n).ok_or(BudgetError::Overflow)?;
             }

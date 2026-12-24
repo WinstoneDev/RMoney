@@ -12,7 +12,7 @@ export default async function accounts(ctx) {
       : empty('Aucun compte', 'Un compte porte une devise et un solde de départ.'),
     h('div', { class: 'cards' },
       section('Catégories', button('Ajouter', () => editCategory(ctx), { class: 'small' }), h('ul', { class: 'list' }, ctx.state.categories.map(c => h('li', null,
-        h('span', { class: 'grow' }, c.name, c.kind === 'income' && h('small', null, 'Entrée')),
+        h('span', { class: 'grow' }, c.name, c.kind !== 'expense' && h('small', null, c.kind === 'income' ? 'Entrée' : 'Hors budget')),
         button('Modifier', () => editCategory(ctx, c), { class: 'small quiet', 'aria-label': `Modifier ${c.name}` }),
         button('Supprimer', () => confirm(`Supprimer « ${c.name} » ?`, 'Ses opérations deviendront sans catégorie ; ses règles et enveloppes seront supprimées.', 'Supprimer',
           async () => { await api('delete', { what: 'category', id: c.id }); await ctx.refresh() }), { class: 'small quiet', 'aria-label': `Supprimer ${c.name}` }))))),

@@ -21,6 +21,8 @@ L'interface appelle `POST /api` avec `{cmd, today, …}` par le protocole intern
 - **Montants** : entiers en unité mineure, 10¹² au plus par écriture, sommes vérifiées. Une écriture ambiguë (`12.50` en mode virgule) est refusée.
 - **Doublons** : empreinte date, montant et libellé d'origine. Si le compte contient déjà n écritures identiques, les n premières du fichier sont des doublons et les suivantes sont nouvelles. Deux achats identiques restent donc distincts et un réimport n'ajoute rien. L'empreinte survit à une correction manuelle. Un identifiant bancaire est prioritaire, mais une colonne « référence », souvent répétée, n'est jamais choisie d'office.
 - **Budget** : un virement interne est exclu. Sinon la nature de la catégorie décide, puis le lien de remboursement, puis le signe.
+- **Virements reconnus** (`src/transfer.rs`) : même devise, montants opposés, deux comptes, trois jours d'écart au plus, deux libellés de virement partageant un mot parlant. Si deux comptes conviennent aussi bien, rien n'est relié. L'import ne relie que les paires touchant son lot ; « Relier les virements » examine tout. Une opération déjà classée dans une autre catégorie n'est pas touchée.
+- **Catégorie hors budget** : « Virement entre comptes » sert quand l'autre compte n'est pas suivi.
 - **Solde** : le solde initial vaut au début de sa journée ; les écritures antérieures n'y sont pas ajoutées.
 - **Mois incomplet** : en cours, suivi commencé après le 1er, ou aucune donnée dans les trois derniers jours. Saisir un solde bancaire de fin de mois lève ce dernier cas.
 - **Récurrences** : jamais prévues avant confirmation. Une résiliation retire toute échéance dès sa date.

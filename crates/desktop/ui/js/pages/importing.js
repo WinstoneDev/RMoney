@@ -125,7 +125,7 @@ async function review(ctx) {
     const r = await api('import_commit', { account_id: job.account_id, config: c, skip_errors: job.skip_errors, force: [...job.force] })
     job = null
     if (p.to) ctx.month = p.to.slice(0, 7)
-    toast(`${plural(r.imported, 'opération importée', 'opérations importées')} dans ${r.account}.`)
+    toast(`${plural(r.imported, 'opération importée', 'opérations importées')} dans ${r.account}.${r.linked ? ` ${plural(r.linked, 'virement relié', 'virements reliés')} à un autre compte.` : ''}`)
     ctx.go('operations')
   }, { alert, buttons: [go] }) }, count)
   const sync = () => {

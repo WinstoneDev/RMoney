@@ -7,6 +7,7 @@ const APPLICATION_ID: i32 = 0x524d_6e79;
 const MIGRATIONS: &[&str] = &[
     include_str!("sql/001_import.sql"),
     include_str!("sql/002_planning.sql"),
+    include_str!("sql/003_transfers.sql"),
 ];
 pub const VERSION: usize = MIGRATIONS.len();
 

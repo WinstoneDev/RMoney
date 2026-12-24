@@ -613,3 +613,88 @@ fn moyenne_realisee_coherente_au_centime() {
         (&json!("100.00"), &json!("0.01"), &json!("99.99"))
     );
 }
+
+const COURANT: &str = "Date;Libellé;Montant\n\
+    05/03/2026;VIR Virement depuis Banque M EXEMPLE ALIX;-80,00\n\
+    05/03/2026;VIR INST EXEMPLE ALIX vers autre banque;-80,00\n\
+    06/03/2026;VIR Virement depuis Livret M EXEMPLE ALIX;30,00\n\
+    06/03/2026;VIR INST CAMILLE FICTIF;30,00\n\
+    07/03/2026;CB ALIX FLEURS;-15,00\n";
+const LIVRET: &str = "Date;Libellé;Montant\n\
+    06/03/2026;VIR Virement depuis Banque EXEMPLE ALIX;80,00\n\
+    06/03/2026;VIR Virement depuis Livret M EXEMPLE ALIX;-30,00\n\
+    07/03/2026;VIR ALIX;15,00\n\
+    20/03/2026;VIR Virement depuis Banque EXEMPLE ALIX;80,00\n";
+
+#[test]
+fn import_relie_les_virements_entre_comptes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut b = open(dir.path());
+    let (a, l) = (b.account("Courant", "EUR"), b.account("Livret", "EUR"));
+    assert_eq!(b.import(a, COURANT).unwrap()["linked"], 0);
+    assert_eq!(b.import(l, LIVRET).unwrap()["linked"], 2);
+
+    let linked = b.ok(json!({"cmd":"operations","category":"transfer"}));
+    let labels: Vec<_> = linked["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["label"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(labels.len(), 4);
+    // Ni le tiers de même montant, ni l'achat par carte, ni la date éloignée.
+    assert!(!labels
+        .iter()
+        .any(|l| l.contains("CAMILLE") || l.contains("autre banque") || l.contains("FLEURS")));
+    // Restent 80 + 15 en dépenses, 30 + 15 + 80 en entrées.
+    let m = b.budget("2026-03");
+    assert_eq!(
+        (&m["expense"], &m["income"]),
+        (&json!("95.00"), &json!("125.00"))
+    );
+}
+
+#[test]
+fn detection_a_la_demande_et_choix_ambigu_laisse_a_l_utilisateur() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut b = open(dir.path());
+    let (a, l) = (b.account("Courant", "EUR"), b.account("Livret", "EUR"));
+    b.op(a, "2026-03-05", "-40", "VIR EPARGNE ALIX");
+    b.op(l, "2026-03-05", "40", "VIR EPARGNE ALIX");
+    assert_eq!(b.ok(json!({"cmd":"transfer_detect"}))["linked"], 1);
+    assert_eq!(b.ok(json!({"cmd":"transfer_detect"}))["linked"], 0);
+
+    let autre = b.account("Livret B", "EUR");
+    b.op(a, "2026-03-08", "-60", "VIR EPARGNE ALIX");
+    b.op(l, "2026-03-08", "60", "VIR EPARGNE ALIX");
+    b.op(autre, "2026-03-08", "60", "VIR EPARGNE ALIX");
+    assert_eq!(b.ok(json!({"cmd":"transfer_detect"}))["linked"], 0);
+}
+
+#[test]
+fn categorie_virement_entre_comptes_hors_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut b = open(dir.path());
+    let a = b.account("Courant", "EUR");
+    let state = b.ok(json!({"cmd":"state"}));
+    let category = state["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["kind"] == "transfer")
+        .expect("catégorie présente")["id"]
+        .clone();
+    let id = b.op(a, "2026-03-05", "-500", "VIR VERS LIVRET NON SUIVI");
+    b.op(a, "2026-03-06", "-20", "CB MARCHE");
+    b.ok(json!({"cmd":"operation_save","id":id,"account_id":a,"booked_on":"2026-03-05",
+        "value_on":null,"amount":"-500","label":"VIR VERS LIVRET NON SUIVI","category_id":category}));
+    let m = b.budget("2026-03");
+    assert_eq!(
+        (&m["expense"], &m["income"]),
+        (&json!("20.00"), &json!("0.00"))
+    );
+    b.refused(
+        json!({"cmd":"envelope_set","category_id":category,"currency":"EUR",
+        "month":"2026-03","amount":"10"}),
+    );
+}

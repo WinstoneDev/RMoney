@@ -27,7 +27,12 @@ export default async function operations(ctx) {
   await load()
   return [
     head('Opérations',
-      button('Virement interne', () => newTransfer(ctx), { disabled: ctx.state.accounts.length < 2 }),
+      button('Relier les virements', () => attempt(async () => {
+        const { linked } = await api('transfer_detect')
+        toast(linked ? `${plural(linked, 'virement relié', 'virements reliés')} entre vos comptes.` : 'Aucun autre virement reconnu avec certitude.')
+        await ctx.refresh()
+      }), { disabled: ctx.state.accounts.length < 2 }),
+      button('Créer un virement', () => newTransfer(ctx), { disabled: ctx.state.accounts.length < 2 }),
       button('Ajouter', () => editOperation(ctx), { class: 'primary' })),
     h('div', { class: 'tools filters', role: 'search' },
       filter.allMonths ? null : monthPicker(),
@@ -36,7 +41,7 @@ export default async function operations(ctx) {
       h('select', { 'aria-label': 'Compte', onchange: set('account_id') }, h('option', { value: '' }, 'Tous les comptes'),
         ctx.state.accounts.map(a => h('option', { value: a.id, selected: String(a.id) === filter.account_id }, a.name))),
       h('select', { 'aria-label': 'Catégorie', onchange: set('category') },
-        [['all', 'Toutes les catégories'], ['none', 'Sans catégorie'], ['transfer', 'Virements internes'],
+        [['all', 'Toutes les catégories'], ['none', 'Sans catégorie'], ['transfer', 'Virements reliés'],
           ...ctx.state.categories.map(c => [String(c.id), c.name])].map(([v, t]) =>
           h('option', { value: v, selected: v === filter.category }, t))),
       h('input', { type: 'search', placeholder: 'Rechercher un libellé', 'aria-label': 'Rechercher un libellé', value: filter.search,
@@ -69,7 +74,7 @@ function row(ctx, o) {
     h('td', { class: 'nowrap' }, day(o.booked_on), o.value_on && o.value_on !== o.booked_on && h('small', null, `valeur ${day(o.value_on)}`)),
     h('td', { class: 'label' }, button(o.label, () => editOperation(ctx, o), { 'data-key': `op${o.id}` }),
       h('small', null, o.account, o.counterpart && ` ⇄ ${o.counterpart}`, o.refund_of && ' · remboursement', o.refunded && ' · remboursé')),
-    h('td', null, o.transfer_id ? h('span', { class: 'tag' }, 'Virement interne')
+    h('td', null, o.transfer_id ? h('span', { class: 'tag' }, 'Virement entre comptes')
       : button(o.category ?? 'Classer', () => classify(ctx, o), { class: 'quiet small', 'data-key': `cat${o.id}`, 'aria-label': `Catégorie de ${o.label} : ${o.category ?? 'aucune'}` })),
     h('td', { class: isNegative(o.amount) ? 'num' : 'num amount-in' }, money(o.amount, o.currency, { sign: true })))
 }
@@ -149,14 +154,14 @@ async function pickRefund(ctx, o) {
 function newTransfer(ctx) {
   const accounts = ctx.accountOptions(), from = ctx.defaultAccount()
   dialog({
-    title: 'Virement interne', intro: 'Crée deux écritures liées, sans effet sur le budget.', action: 'Créer',
+    title: 'Virement entre comptes', intro: 'Crée deux écritures liées, sans effet sur le budget.', action: 'Créer',
     fields: [
       field({ name: 'from', label: 'Depuis', type: 'select', options: accounts, value: from }),
       field({ name: 'to', label: 'Vers', type: 'select', options: accounts, value: accounts.find(([id]) => id !== from)?.[0] }),
       field({ name: 'amount', label: 'Montant', type: 'amount' }),
       field({ name: 'received', label: 'Montant reçu', type: 'amount', hint: 'Seulement entre deux devises.' }),
       field({ name: 'on', label: 'Date', type: 'date', value: today() }),
-      field({ name: 'label', label: 'Libellé', value: 'Virement interne' }),
+      field({ name: 'label', label: 'Libellé', value: 'Virement entre comptes' }),
     ],
     submit: async v => {
       await api('transfer_create', { ...v, from: Number(v.from), to: Number(v.to), amount: v.amount ?? '', on: v.on ?? '', label: v.label ?? '' })

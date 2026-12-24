@@ -2,6 +2,7 @@
 use crate::error::{refuse, Result};
 use crate::support::*;
 use rmoney::date::Date;
+use rmoney::ledger::Kind;
 use rmoney::money::Currency;
 use rmoney::text::normalize;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -177,9 +178,10 @@ fn statements(c: &Connection, account: i64, cur: Currency) -> Result<Vec<Value>>
 }
 
 pub fn categories(c: &Connection) -> Result<Value> {
-    let mut q = c.prepare_cached(
-        "SELECT id, name, kind FROM categories ORDER BY kind, name COLLATE NOCASE",
-    )?;
+    let mut q = c.prepare_cached(&format!(
+        "SELECT k.id, k.name, {KIND} FROM categories k
+         ORDER BY k.internal, k.kind, k.name COLLATE NOCASE"
+    ))?;
     let rows = q.query_map([], |r| {
         Ok(json!({
             "id": r.get::<_, i64>(0)?, "name": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?
@@ -197,21 +199,24 @@ pub struct SaveCategory {
 
 pub fn save_category(c: &Connection, s: SaveCategory) -> Result<Value> {
     let name = text(&s.name, "Nom", 40)?;
-    let kind = kind_name(kind(&s.kind)?);
+    let kind = kind(&s.kind)?;
+    let internal = kind == Kind::Transfer;
+    // `kind` n'est pas lu quand `internal` est vrai.
+    let kind = kind_name(if internal { Kind::Expense } else { kind });
     let taken = "Cette catégorie existe déjà.";
     match s.id {
         None => unique(
             c.execute(
-                "INSERT INTO categories (name, kind) VALUES (?1, ?2)",
-                params![name, kind],
+                "INSERT INTO categories (name, kind, internal) VALUES (?1, ?2, ?3)",
+                params![name, kind, internal],
             ),
             taken,
         )?,
         Some(id) => {
             let n = unique(
                 c.execute(
-                    "UPDATE categories SET name = ?2, kind = ?3 WHERE id = ?1",
-                    params![id, name, kind],
+                    "UPDATE categories SET name = ?2, kind = ?3, internal = ?4 WHERE id = ?1",
+                    params![id, name, kind, internal],
                 ),
                 taken,
             )?;

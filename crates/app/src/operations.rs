@@ -5,14 +5,16 @@ use crate::support::*;
 use rmoney::import::{dedup_key, Draft, MAX_LABEL};
 use rmoney::ledger::{check_refund, check_transfer, Transaction};
 use rmoney::text::{merchant, normalize};
+use rmoney::transfer::{pairs, Leg};
 use rusqlite::{params, params_from_iter, types::Value as Sql, Connection, Row};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 
 const PAGE: usize = 100;
 
 /// SELECT commun aux listes : écriture, noms liés et contrepartie.
-const LISTED: &str = "a.name, k.name, k.kind,
+const LISTED: &str = "a.name, k.name, iif(k.internal, 'transfer', k.kind),
     (SELECT b.name FROM transactions o JOIN accounts b ON b.id = o.account_id
      WHERE o.transfer_id = t.transfer_id AND o.id <> t.id),
     EXISTS (SELECT 1 FROM transactions x WHERE x.refund_of = t.id),
@@ -288,6 +290,43 @@ pub fn link_transfer(c: &Connection, a: i64, b: i64) -> Result<Value> {
         params![c.last_insert_rowid(), a, b],
     )?;
     Ok(Value::Null)
+}
+
+/// Relie les virements reconnus sans ambiguïté. Avec `import`, se limite aux
+/// paires touchant ce lot : un lien défait à la main n'est pas refait ailleurs.
+/// Une opération déjà classée autrement par l'utilisateur est laissée telle quelle.
+pub fn detect_transfers(c: &Connection, import: Option<i64>) -> Result<usize> {
+    let mut q = c.prepare_cached(
+        "SELECT t.id, t.account_id, t.booked_on, t.amount_minor, a.currency, t.label_norm, t.import_id
+         FROM transactions t JOIN accounts a ON a.id = t.account_id
+         WHERE t.transfer_id IS NULL AND t.refund_of IS NULL
+            AND (t.category_id IS NULL OR t.category_id IN (SELECT id FROM categories WHERE internal))
+            AND NOT EXISTS (SELECT 1 FROM transactions r WHERE r.refund_of = t.id)",
+    )?;
+    let mut rows = q.query([])?;
+    let (mut legs, mut batch) = (Vec::new(), HashSet::new());
+    while let Some(r) = rows.next()? {
+        let id = r.get(0)?;
+        if import.is_some() && r.get::<_, Option<i64>>(6)? == import {
+            batch.insert(id);
+        }
+        legs.push(Leg {
+            id,
+            account_id: r.get(1)?,
+            booked_on: row_date(r, 2)?,
+            amount_minor: r.get(3)?,
+            currency: currency(&r.get::<_, String>(4)?)?,
+            label: r.get(5)?,
+        });
+    }
+    let mut linked = 0;
+    for (a, b) in pairs(&legs) {
+        if import.is_none() || batch.contains(&a) || batch.contains(&b) {
+            link_transfer(c, a, b)?;
+            linked += 1;
+        }
+    }
+    Ok(linked)
 }
 
 #[derive(Deserialize)]

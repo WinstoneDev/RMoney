@@ -1,7 +1,7 @@
 //! Import en deux temps : aperçu sans écriture, puis enregistrement atomique.
 use crate::accounts::{account_name, Rules};
 use crate::error::{refuse, Error, Result};
-use crate::operations::insert;
+use crate::operations::{detect_transfers, insert};
 use crate::support::*;
 use rmoney::date::{Date, DateOrder};
 use rmoney::import::*;
@@ -288,6 +288,7 @@ pub fn commit(c: &Connection, p: &Pending, q: Commit, today: Date) -> Result<Val
     }
     Ok(json!({
         "imported": chosen.len(),
+        "linked": detect_transfers(c, Some(import))?,
         "account": account_name(c, q.account_id)?,
     }))
 }

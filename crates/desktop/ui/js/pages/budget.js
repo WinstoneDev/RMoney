@@ -50,7 +50,7 @@ export function editCategory(ctx, c) {
     title: c ? 'Modifier la catégorie' : 'Nouvelle catégorie',
     fields: [
       field({ name: 'name', label: 'Nom', value: c?.name, maxlength: 40 }),
-      field({ name: 'kind', label: 'Nature', type: 'select', options: [['expense', 'Dépense'], ['income', 'Entrée']], value: c?.kind }),
+      field({ name: 'kind', label: 'Nature', type: 'select', options: [['expense', 'Dépense'], ['income', 'Entrée'], ['transfer', 'Hors budget (entre mes comptes)']], value: c?.kind }),
     ],
     submit: async v => {
       await api('category_save', { ...v, id: c?.id ?? null, name: v.name ?? '' })

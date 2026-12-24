@@ -76,6 +76,7 @@ pub enum Command {
         a: i64,
         b: i64,
     },
+    TransferDetect,
     TransferCreate(operations::NewTransfer),
     RefundCandidates {
         id: i64,
@@ -229,6 +230,9 @@ impl App {
             } => store.write(|c| operations::categorize(c, id, category_id, always)),
             C::TransferCandidates { id } => operations::transfer_candidates(store.read()?, id),
             C::TransferLink { a, b } => store.write(|c| operations::link_transfer(c, a, b)),
+            C::TransferDetect => store.write(|c| {
+                Ok(serde_json::json!({ "linked": operations::detect_transfers(c, None)? }))
+            }),
             C::TransferCreate(n) => store.write(|c| operations::create_transfer(c, n)),
             C::RefundCandidates { id } => operations::refund_candidates(store.read()?, id),
             C::RefundLink { id, purchase } => {
