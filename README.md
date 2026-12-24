@@ -8,7 +8,11 @@ Importer des relevés français, comprendre les dépenses et comparer des scéna
 
 > Version 0.1, jeune et sans audit de sécurité externe. Garder une sauvegarde de ses données.
 
-## Essayer
+## Installer
+
+Télécharger l'archive Windows depuis les [versions publiées](https://github.com/WinstoneDev/RMoney/releases), la décompresser et lancer `RMoney.exe`. L'exécutable n'a pas de certificat Windows : SmartScreen peut afficher un avertissement. La provenance de l'archive se vérifie avec `gh attestation verify FICHIER --repo WinstoneDev/RMoney`.
+
+## Compiler
 
 Avec Rust stable récent et les outils de compilation de la plateforme :
 
@@ -23,7 +27,7 @@ Windows 11 fournit déjà WebView2. Sous Linux, installer `libwebkit2gtk-4.1-dev
 ## Fonctions
 
 - **Import** CSV UTF-8, avec ou sans BOM, ou Windows-1252 signalé. Séparateur, colonnes, dates et signe décimal ajustables. Aperçu des erreurs et des doublons avant tout enregistrement ; import annulable en bloc.
-- **Comptes** en plusieurs devises, virements internes sans effet sur le budget, remboursements liés à leur achat, dates de valeur, catégories, règles de classement, rapprochement avec le solde bancaire.
+- **Comptes** en plusieurs devises, virements entre comptes reconnus à l'import et reliés sans effet sur le budget, remboursements liés à leur achat, dates de valeur, catégories, règles de classement, rapprochement avec le solde bancaire.
 - **Budget** mensuel par enveloppes. Un mois incomplet est toujours signalé, avec la raison.
 - **Prévisions** : récurrences détectées puis confirmées, réserves, dépenses annuelles, calendrier de trésorerie.
 - **Scénarios** comparés sur un horizon commun. Un taux de change est saisi avec sa date ou le calcul est refusé.

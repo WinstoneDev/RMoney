@@ -5,7 +5,8 @@
 Première version publique, essayée sous Windows 11 seulement.
 
 - Import CSV avec aperçu des erreurs et des doublons.
-- Comptes multidevises, virements internes, remboursements, rapprochement.
+- Comptes multidevises, remboursements, rapprochement.
+- Virements entre comptes reconnus à l'import, reliés et exclus du budget.
 - Budget par enveloppes, récurrences, réserves et trésorerie prévisionnelle.
 - Comparaison de scénarios avec taux de change daté.
 - Chiffrement, sauvegarde, restauration et export CSV.
