@@ -1,0 +1,53 @@
+# Architecture de RMoney
+
+## Contrat
+
+Transaction {id, account_id, booked_on, amount_minor, currency, label, external_id?, transfer_id?}, complétée par value_on, refund_of et category_id. Budget mensuel = somme des écritures éligibles. La CLI reçoit des centimes signés. L'interface envoie les montants saisis en texte et reçoit des décimaux exacts en texte.
+
+## Découpage
+
+| Dossier | Rôle | Dépendances |
+|---|---|---|
+| `src/` | Domaine : montants, dates, CSV, doublons, budget, récurrences, trésorerie, scénarios. Ni disque, ni réseau, ni horloge. | aucune |
+| `crates/app/` | Cas d'usage, SQLite, migrations, coffre, commandes JSON typées (`api.rs`). | rusqlite, serde, age |
+| `crates/desktop/` | Fenêtre, boîtes de dialogue, interface embarquée (`ui/`). | wry, tao, rfd |
+
+L'interface appelle `POST /api` avec `{cmd, today, …}` par le protocole interne `rmoney:`. Il n'y a ni port réseau ni commande shell. La date du jour vient de l'interface ; `Files` abstrait les boîtes de dialogue et les tests le remplacent. Un seul fil touche aux données, ce qui garde la fenêtre fluide.
+
+`cargo test` à la racine couvre le domaine et l'application ; le bureau se compile avec `-p rmoney-desktop`, car il demande une vue web.
+
+## Règles métier
+
+- **Montants** : entiers en unité mineure, 10¹² au plus par écriture, sommes vérifiées. Une écriture ambiguë (`12.50` en mode virgule) est refusée.
+- **Doublons** : empreinte date, montant et libellé d'origine. Si le compte contient déjà n écritures identiques, les n premières du fichier sont des doublons et les suivantes sont nouvelles. Deux achats identiques restent donc distincts et un réimport n'ajoute rien. L'empreinte survit à une correction manuelle. Un identifiant bancaire est prioritaire, mais une colonne « référence », souvent répétée, n'est jamais choisie d'office.
+- **Budget** : un virement interne est exclu. Sinon la nature de la catégorie décide, puis le lien de remboursement, puis le signe.
+- **Solde** : le solde initial vaut au début de sa journée ; les écritures antérieures n'y sont pas ajoutées.
+- **Mois incomplet** : en cours, suivi commencé après le 1er, ou aucune donnée dans les trois derniers jours. Saisir un solde bancaire de fin de mois lève ce dernier cas.
+- **Récurrences** : jamais prévues avant confirmation. Une résiliation retire toute échéance dès sa date.
+
+## Données
+
+`rmoney.db` est une base SQLite. Avec une phrase secrète, elle est remplacée par `rmoney.age`, chiffrée par une clé aléatoire elle-même scellée dans `cle.age`. La base vit alors en mémoire et chaque écriture remplace le fichier de façon atomique ; en cas d'échec, la mémoire revient à l'état du disque.
+
+Les migrations sont numérotées dans `crates/app/src/sql/` et suivies par `user_version`. Avant une migration, une copie est migrée et contrôlée en mémoire, puis le fichier d'origine est conservé sous `rmoney-avant-vN`. Une version plus récente est refusée. Une fois publiée, une migration ne se modifie plus : en ajouter une nouvelle.
+
+Retour arrière : remettre `rmoney-avant-vN.db` ou `rmoney-avant-restauration.db` à la place de `rmoney.db`, application fermée.
+
+## Dépendances
+
+Toutes sont permissives (MIT, Apache-2.0, BSD, Zlib, Unicode).
+
+| Bibliothèque | Fonction | Licence | Coût |
+|---|---|---|---|
+| rusqlite | SQLite compilé avec l'application | MIT | compilation C |
+| serde, serde_json | Commandes typées | MIT ou Apache-2.0 | faible |
+| age | Chiffrement au format age, relisible avec l'outil `age` | MIT ou Apache-2.0 | principale source de dépendances indirectes |
+| wry, tao | Vue web du système et fenêtre | Apache-2.0, MIT | WebView2 ou WebKitGTK requis |
+| rfd | Boîtes de dialogue natives | MIT | faible |
+| tempfile | Tests seulement | MIT ou Apache-2.0 | nul à l'exécution |
+
+## Choix et limites
+
+- **Vue web du système plutôt qu'une boîte à outils native** : accessibilité et rendu du texte acquis, exécutable de moins de 5 Mio. Contrepartie : la mémoire du moteur web. Marche arrière : `crates/app` ignore tout de l'interface.
+- **age plutôt que SQLCipher** : pas d'OpenSSL à compiler, format documenté. Contrepartie : la base entière est réécrite à chaque modification, soit environ 50 ms pour 50 000 opérations.
+- **Interface sans framework ni étape de construction** : modules JavaScript embarqués tels quels.
