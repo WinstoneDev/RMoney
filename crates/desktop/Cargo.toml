@@ -1,0 +1,13 @@
+[package]
+name = "rmoney-desktop"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Application de bureau RMoney"
+
+[dependencies]
+rmoney = { path = "../.." }
+rmoney-app = { path = "../app" }
+rfd = "0.18.0"
+tao = "0.38.0"
+wry = "0.58.2"

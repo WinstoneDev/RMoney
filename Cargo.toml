@@ -1,5 +1,6 @@
 [workspace]
-members = ["crates/app"]
+members = ["crates/app", "crates/desktop"]
+# Le bureau demande WebView2 ou WebKitGTK : il se compile explicitement.
 default-members = [".", "crates/app"]
 
 [package]
