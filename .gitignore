@@ -1,0 +1,10 @@
+/target/
+.env*
+*.db*
+*.sqlite*
+/local/
+*.log
+.DS_Store
+*.age
+*.partiel
+*.WebView2/
