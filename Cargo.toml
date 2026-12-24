@@ -1,3 +1,7 @@
+[workspace]
+members = ["crates/app"]
+default-members = [".", "crates/app"]
+
 [package]
 name = "rmoney"
 version = "0.1.0"
@@ -9,3 +13,7 @@ description = "Budget mensuel"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# scrypt et SQLite sont inutilisables sans optimisation pendant les tests.
+[profile.dev.package."*"]
+opt-level = 2
