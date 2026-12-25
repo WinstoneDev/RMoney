@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 0.1.2
+
+- La page Opérations affiche d'emblée toutes les opérations, tous mois confondus. Le bouton « Afficher la suite » disparaît et la position dans la liste est conservée après chaque modification. Décocher « Tous les mois » pour n'en voir qu'un.
+
 ## 0.1.1
 
 - Modifier ou classer une opération ne replie plus la liste ouverte avec « Afficher la suite ».

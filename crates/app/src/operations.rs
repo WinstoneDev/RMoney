@@ -11,8 +11,6 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
-const PAGE: usize = 100;
-
 /// SELECT commun aux listes : écriture, noms liés et contrepartie.
 const LISTED: &str = "a.name, k.name, iif(k.internal, 'transfer', k.kind),
     (SELECT b.name FROM transactions o JOIN accounts b ON b.id = o.account_id
@@ -63,8 +61,6 @@ pub struct Filter {
     search: Option<String>,
     /// `all`, `none` (sans catégorie), `transfer` ou un identifiant.
     category: Option<String>,
-    #[serde(default)]
-    offset: usize,
 }
 
 pub fn list(c: &Connection, f: Filter) -> Result<Value> {
@@ -124,10 +120,7 @@ pub fn list(c: &Connection, f: Filter) -> Result<Value> {
     };
     let items = rows(
         c,
-        &format!(
-            "WHERE {filter} ORDER BY t.booked_on DESC, t.id DESC LIMIT {PAGE} OFFSET {}",
-            f.offset
-        ),
+        &format!("WHERE {filter} ORDER BY t.booked_on DESC, t.id DESC"),
         args,
     )?;
     Ok(json!({ "count": count, "totals": totals, "items": items }))

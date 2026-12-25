@@ -698,3 +698,18 @@ fn categorie_virement_entre_comptes_hors_budget() {
         "month":"2026-03","amount":"10"}),
     );
 }
+
+#[test]
+fn la_liste_des_operations_est_complete() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut b = open(dir.path());
+    let a = b.account("Courant", "EUR");
+    let mut csv = String::from("Date;Libellé;Montant\n");
+    for i in 0..350 {
+        csv.push_str(&format!("05/03/2026;ACHAT FICTIF {i};-1,00\n"));
+    }
+    b.import(a, &csv).unwrap();
+    let list = b.ok(json!({"cmd":"operations"}));
+    assert_eq!(list["count"], 350);
+    assert_eq!(list["items"].as_array().unwrap().len(), 350);
+}

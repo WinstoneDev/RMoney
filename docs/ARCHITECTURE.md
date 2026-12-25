@@ -53,3 +53,4 @@ Toutes sont permissives (MIT, Apache-2.0, BSD, Zlib, Unicode).
 - **Vue web du système plutôt qu'une boîte à outils native** : accessibilité et rendu du texte acquis, exécutable de moins de 5 Mio. Contrepartie : la mémoire du moteur web. Marche arrière : `crates/app` ignore tout de l'interface.
 - **age plutôt que SQLCipher** : pas d'OpenSSL à compiler, format documenté. Contrepartie : la base entière est réécrite à chaque modification, soit environ 50 ms pour 50 000 opérations.
 - **Interface sans framework ni étape de construction** : modules JavaScript embarqués tels quels.
+- **Liste des opérations affichée en entier**, sans pagination : 0,1 s pour 800 lignes, 0,6 s pour 5 800, 2,5 s pour 25 000. Au-delà, filtrer par mois ou par compte, ou passer à un affichage par fenêtre glissante.

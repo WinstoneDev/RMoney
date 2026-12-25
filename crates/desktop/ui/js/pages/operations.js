@@ -1,11 +1,8 @@
 import { api, attempt, button, confirm, dialog, empty, field, h, table, toast } from '../core.js'
 import { day, isNegative, money, plural, today, toInput } from '../format.js'
 import { head, monthPicker } from '../main.js'
-import { firstRows } from '../paging.js'
 
-const filter = { account_id: '', category: 'all', search: '', allMonths: false }
-/** Lignes dépliées par « Afficher la suite », conservées tant que la vue ne change pas. */
-let opened = { view: '', rows: 0 }
+const filter = { account_id: '', category: 'all', search: '', allMonths: true }
 
 export default async function operations(ctx) {
   if (!ctx.state.accounts.length) {
@@ -13,16 +10,13 @@ export default async function operations(ctx) {
       button('Voir les comptes', () => ctx.go('comptes'), { class: 'primary' }))]
   }
   if (!ctx.state.accounts.some(a => String(a.id) === filter.account_id)) filter.account_id = ''
-  const query = offset => api('operations', {
+  const query = () => api('operations', {
     account_id: filter.account_id ? Number(filter.account_id) : null,
-    category: filter.category, search: filter.search, month: filter.allMonths ? null : ctx.month, offset,
+    category: filter.category, search: filter.search, month: filter.allMonths ? null : ctx.month,
   })
   const body = h('div', { class: 'panel' })
   const load = async () => {
-    const view = JSON.stringify([filter, filter.allMonths || ctx.month])
-    if (opened.view !== view) opened = { view, rows: 0 }
-    const first = await firstRows(query, opened.rows)
-    body.replaceChildren(...results(ctx, first, query))
+    body.replaceChildren(...results(ctx, await query()))
   }
   const set = key => e => {
     filter[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value
@@ -55,23 +49,12 @@ export default async function operations(ctx) {
   ]
 }
 
-function results(ctx, first, query) {
-  if (!first.count) return [h('p', { class: 'muted' }, 'Aucune opération ne correspond à ces filtres.')]
-  const rows = first.items.map(o => row(ctx, o))
-  const view = table('Opérations', [['Date'], ['Libellé'], ['Catégorie'], ['Montant', 'num']], rows)
-  const tbody = view.querySelector('tbody')
-  let shown = rows.length
-  const more = button('Afficher la suite', () => attempt(async () => {
-    const next = await query(shown)
-    tbody.append(...next.items.map(o => row(ctx, o)))
-    shown += next.items.length
-    opened.rows = shown
-    more.hidden = shown >= first.count || !next.items.length
-  }, { buttons: [more] }), { hidden: shown >= first.count })
+function results(ctx, list) {
+  if (!list.count) return [h('p', { class: 'muted' }, 'Aucune opération ne correspond à ces filtres.')]
   return [
-    h('p', { class: 'muted', role: 'status' }, plural(first.count, 'opération'), ' · ',
-      first.totals.map(t => money(t.sum, t.currency)).join(' et ')),
-    view, more,
+    h('p', { class: 'muted', role: 'status' }, plural(list.count, 'opération'), ' · ',
+      list.totals.map(t => money(t.sum, t.currency)).join(' et ')),
+    table('Opérations', [['Date'], ['Libellé'], ['Catégorie'], ['Montant', 'num']], list.items.map(o => row(ctx, o))),
   ]
 }
 
