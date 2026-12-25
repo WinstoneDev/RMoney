@@ -1,8 +1,11 @@
 import { api, attempt, button, confirm, dialog, empty, field, h, table, toast } from '../core.js'
 import { day, isNegative, money, plural, today, toInput } from '../format.js'
 import { head, monthPicker } from '../main.js'
+import { firstRows } from '../paging.js'
 
 const filter = { account_id: '', category: 'all', search: '', allMonths: false }
+/** Lignes dépliées par « Afficher la suite », conservées tant que la vue ne change pas. */
+let opened = { view: '', rows: 0 }
 
 export default async function operations(ctx) {
   if (!ctx.state.accounts.length) {
@@ -16,7 +19,9 @@ export default async function operations(ctx) {
   })
   const body = h('div', { class: 'panel' })
   const load = async () => {
-    const first = await query(0)
+    const view = JSON.stringify([filter, filter.allMonths || ctx.month])
+    if (opened.view !== view) opened = { view, rows: 0 }
+    const first = await firstRows(query, opened.rows)
     body.replaceChildren(...results(ctx, first, query))
   }
   const set = key => e => {
@@ -60,6 +65,7 @@ function results(ctx, first, query) {
     const next = await query(shown)
     tbody.append(...next.items.map(o => row(ctx, o)))
     shown += next.items.length
+    opened.rows = shown
     more.hidden = shown >= first.count || !next.items.length
   }, { buttons: [more] }), { hidden: shown >= first.count })
   return [

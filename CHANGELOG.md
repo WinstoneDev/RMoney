@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 0.1.1
+
+- Modifier ou classer une opération ne replie plus la liste ouverte avec « Afficher la suite ».
+
 ## 0.1.0
 
 Première version publique, essayée sous Windows 11 seulement.
