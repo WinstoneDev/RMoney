@@ -2,6 +2,13 @@
 param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Shot)
 $ErrorActionPreference = 'Stop'
 function Assert($ok, $text) { if (-not $ok) { throw $text } }
+# Sans -Wait, qui attendrait aussi l'application relancée par l'installateur.
+function Update {
+    $p = Start-Process $exe '--update', "`"$maj`"" -PassThru
+    $null = $p.Handle
+    Assert ($p.WaitForExit(60000)) 'mise à jour bloquée'
+    $p
+}
 
 $p = Start-Process $Setup '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=desktopicon' -PassThru -Wait
 Assert ($p.ExitCode -eq 0) "installation : code $($p.ExitCode)"
@@ -43,7 +50,7 @@ $copy = Join-Path $maj (Split-Path $Setup -Leaf)
 Copy-Item $Setup $copy
 "$((Get-FileHash $copy).Hash.ToLower())  $(Split-Path $Setup -Leaf)" | Set-Content "$maj\SHA256SUMS"
 Remove-Item "$dir\LICENSE.txt", $link
-$app = Start-Process $exe '--update', "`"$maj`"" -PassThru -Wait
+$app = Update
 Assert ($app.ExitCode -eq 0) "mise à jour : code $($app.ExitCode)"
 for ($i = 0; $i -lt 60 -and -not (Get-Process RMoney -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
 $app = Get-Process RMoney
@@ -53,7 +60,7 @@ Start-Sleep 8
 $app.CloseMainWindow() | Out-Null
 Assert ($app.WaitForExit(15000)) 'la fenêtre rouverte ne se ferme pas'
 Add-Content $copy 'altere'
-$app = Start-Process $exe '--update', "`"$maj`"" -PassThru -Wait
+$app = Update
 Assert ($app.ExitCode -eq 1) 'fichier altéré accepté'
 
 $p = Start-Process "$dir\unins000.exe" '/VERYSILENT', '/SUPPRESSMSGBOXES' -PassThru -Wait

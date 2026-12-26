@@ -33,6 +33,7 @@ jobs:
           if-no-files-found: error
   windows-check:
     needs: windows
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
