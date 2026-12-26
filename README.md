@@ -10,7 +10,17 @@ Importer des relevés français, comprendre les dépenses et comparer des scéna
 
 ## Installer
 
-Télécharger l'archive Windows depuis les [versions publiées](https://github.com/WinstoneDev/RMoney/releases), la décompresser et lancer `RMoney.exe`. L'exécutable n'a pas de certificat Windows : SmartScreen peut afficher un avertissement. La provenance de l'archive se vérifie avec `gh attestation verify FICHIER --repo WinstoneDev/RMoney`.
+Télécharger le fichier correspondant depuis la [dernière version](https://github.com/WinstoneDev/RMoney/releases/latest).
+
+| Système | Fichier |
+|---|---|
+| Windows 10 ou 11 | `windows-x64-setup.exe` (cas courant), `windows-arm64-setup.exe` ou `windows-x86-setup.exe` (32 bits) |
+| macOS 14.5 ou plus récent | `macos-silicon.dmg` (M1 et suivants) ou `macos-intel.dmg`, à glisser dans Applications |
+| Linux avec WebKitGTK 4.1 | `linux-x64-setup.run` ou `linux-arm64-setup.run`, à lancer avec `sh` |
+
+L'installation se fait pour l'utilisateur courant, sans droits d'administrateur sous Windows et Linux. Désinstaller conserve les données.
+
+Aucun certificat payant ne signe ces fichiers. Windows peut donc afficher SmartScreen (« Informations complémentaires », « Exécuter quand même ») et macOS demande une autorisation dans Réglages Système, Confidentialité et sécurité. La provenance se vérifie avec `gh attestation verify FICHIER --repo WinstoneDev/RMoney`.
 
 ## Compiler
 
@@ -20,9 +30,9 @@ Avec Rust stable récent et les outils de compilation de la plateforme :
 cargo run --release --locked -p rmoney-desktop -- --demo
 ~~~
 
-`--demo` ouvre un jeu fictif gardé en mémoire. Sans cette option, les données vont dans `%LOCALAPPDATA%\RMoney` (Windows) ou `~/.local/share/rmoney` (Linux). `--data-dir DOSSIER` choisit un autre emplacement.
+`--demo` ouvre un jeu fictif gardé en mémoire. Sans cette option, les données vont dans `%LOCALAPPDATA%\RMoney` (Windows), `~/Library/Application Support/RMoney` (macOS) ou `~/.local/share/rmoney` (Linux). `--data-dir DOSSIER` choisit un autre emplacement et `--check` contrôle toutes les pages et l'import sur des données fictives, puis quitte.
 
-Windows 11 fournit déjà WebView2. Sous Linux, installer `libwebkit2gtk-4.1-dev` ; cette plateforme n'a pas encore été essayée.
+Windows 11 fournit déjà WebView2. Sous Linux, installer `libwebkit2gtk-4.1-dev`. Les installateurs se construisent avec `packaging/{windows,macos,linux}/build.sh`.
 
 ## Fonctions
 
@@ -61,7 +71,7 @@ node --test "crates/desktop/ui/tests/*.test.mjs"
 
 ## Limites connues
 
-- Essayé sous Windows 11 seulement ; macOS n'a jamais été compilé.
+- Utilisé au quotidien sous Windows 11 seulement. Ailleurs, l'installation et le démarrage sont contrôlés automatiquement, pas l'ensemble des écrans.
 - Détection des colonnes éprouvée sur des relevés fictifs, pas sur de vrais exports bancaires.
 - Lecteur d'écran, contraste élevé et verrouillage après inactivité pas encore vérifiés.
 - Une opération supprimée est proposée de nouveau si le même relevé est réimporté.

@@ -1,0 +1,3 @@
+# Le runtime C de Microsoft est absent d'un Windows neuf : il est lié à l'exécutable.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

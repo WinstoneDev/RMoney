@@ -55,7 +55,12 @@ export function monthPicker() {
     button('‹', move(-1), { class: 'icon', 'aria-label': 'Mois précédent', 'data-key': 'mois-' }),
     h('input', {
       type: 'month', 'aria-label': 'Mois affiché', 'data-key': 'mois', value: ctx.month,
-      onchange: e => { if (e.target.value) { ctx.month = e.target.value; ctx.refresh() } },
+      placeholder: 'AAAA-MM',
+      // Sans sélecteur de mois (WebKit), le champ accepte n'importe quel texte.
+      onchange: e => {
+        if (/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)) { ctx.month = e.target.value; ctx.refresh() }
+        else if (e.target.value) e.target.value = ctx.month
+      },
     }),
     button('›', move(1), { class: 'icon', 'aria-label': 'Mois suivant', 'data-key': 'mois+' }),
   ]
@@ -154,3 +159,6 @@ setInterval(() => {
 for (const type of ['dragover', 'drop']) addEventListener(type, e => e.preventDefault())
 
 show(false)
+
+// Autocontrôle demandé par `rmoney-desktop --check`.
+if (location.search === '?check') import('./check.js')

@@ -1,0 +1,94 @@
+name: Installateurs
+# Construit chaque installateur, puis l'essaie sur le système visé.
+on:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, target: x86_64-pc-windows-msvc }
+          - { arch: x86, target: i686-pc-windows-msvc }
+          - { arch: arm64, target: aarch64-pc-windows-msvc }
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add ${{ matrix.target }}
+      - if: matrix.arch != 'arm64'
+        run: cargo test --locked --target ${{ matrix.target }}
+      - run: bash packaging/windows/build.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: setup-windows-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+  windows-check:
+    needs: windows
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-latest }
+          - { arch: x86, os: windows-latest }
+          - { arch: arm64, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: "setup-windows-${{ matrix.arch }}", path: dist }
+      - shell: pwsh
+        run: packaging/windows/check.ps1 (Get-Item dist\*.exe).FullName "$PWD\capture.png"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "capture-windows-${{ matrix.arch }}", path: "*.png" }
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: silicon, os: macos-15 }
+          - { name: intel, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --locked
+      - run: bash packaging/macos/build.sh ${{ matrix.name }}
+      - run: bash packaging/macos/check.sh dist/*.dmg "$PWD/capture.png"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "capture-macos-${{ matrix.name }}", path: "*.png" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: setup-macos-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+  linux:
+    # La plus ancienne image fixe la version minimale de la glibc.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: x64, os: ubuntu-22.04 }
+          - { name: arm64, os: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev xvfb imagemagick expect desktop-file-utils xdg-user-dirs
+      - run: cargo test --locked
+      - run: bash packaging/linux/build.sh
+      - run: xvfb-run -s "-screen 0 1280x860x24" dbus-run-session bash packaging/linux/check.sh dist/*.run "$PWD/capture.png"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "capture-linux-${{ matrix.name }}", path: "*.png" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: setup-linux-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error

@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 0.1.3
+
+- Installateur Windows en trois versions : x64, x86 et ARM64. Licence, choix du dossier, raccourci facultatif sur le bureau, désinstallation qui conserve les données. L'archive zip disparaît.
+- Première version macOS, pour Apple Silicon et Intel : image disque à glisser dans Applications.
+- Première version Linux, x64 et ARM64 : installateur autonome avec licence, choix du dossier et raccourci facultatif.
+- L'exécutable Windows ne dépend plus du runtime Visual C++, absent d'un Windows neuf.
+- RMoney a une icône.
+
 ## 0.1.2
 
 - La page Opérations affiche d'emblée toutes les opérations, tous mois confondus. Le bouton « Afficher la suite » disparaît et la position dans la liste est conservée après chaque modification. Décocher « Tous les mois » pour n'en voir qu'un.

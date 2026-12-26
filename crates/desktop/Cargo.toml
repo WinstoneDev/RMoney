@@ -1,6 +1,6 @@
 [package]
 name = "rmoney-desktop"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 license = "MIT"
 description = "Application de bureau RMoney"
@@ -10,4 +10,12 @@ rmoney = { path = "../.." }
 rmoney-app = { path = "../app" }
 rfd = "0.18.0"
 tao = "0.38.0"
-wry = "0.58.2"
+# linux-body : sans lui, WebKitGTK ne transmet pas le corps des requêtes.
+wry = { version = "0.58.2", features = ["linux-body"] }
+
+# Sans menu, macOS n'offre ni copier-coller au clavier ni ⌘Q.
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.22.3", default-features = false }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1.34", default-features = false }

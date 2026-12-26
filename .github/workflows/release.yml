@@ -3,50 +3,45 @@ on:
   push:
     tags: ["v*"]
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 jobs:
-  windows:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
+  verify:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Vérifier que l'étiquette correspond à la version
-        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" crates/desktop/Cargo.toml
-      - run: cargo test --locked
-      - run: cargo test --locked -p rmoney-desktop
-      - run: cargo build --release --locked -p rmoney-desktop
-      - name: Préparer l'archive
         run: |
-          name="RMoney-${GITHUB_REF_NAME#v}-windows-x64"
-          mkdir -p "dist/$name"
-          cp target/release/rmoney-desktop.exe "dist/$name/RMoney.exe"
-          cp LICENSE README.md SECURITY.md CHANGELOG.md "dist/$name/"
+          grep -qx "version = \"${GITHUB_REF_NAME#v}\"" crates/desktop/Cargo.toml
+          grep -qx "## ${GITHUB_REF_NAME#v}" CHANGELOG.md
+  package:
+    needs: verify
+    uses: ./.github/workflows/package.yml
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: "setup-*", path: dist, merge-multiple: true }
+      - name: Contrôler la liste et calculer les sommes
+        run: |
           cd dist
-          7z a "$name.zip" "$name"
-          sha256sum "$name.zip" > "$name.zip.sha256"
+          test "$(ls | wc -l)" -eq 7
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
       - name: Signer la provenance
         uses: actions/attest-build-provenance@v4
         with:
-          subject-path: |
-            dist/*.zip
-            dist/*/RMoney.exe
+          subject-path: dist/*
       - name: Publier
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          awk -v v="## ${GITHUB_REF_NAME#v}" '$0==v{p=1;next} /^## /{p=0} p' CHANGELOG.md > notes.md
-          cat >> notes.md <<'NOTES'
-
-          ### Installer
-
-          Décompresser l'archive et lancer `RMoney.exe` sous Windows 11. L'exécutable n'a pas de certificat Windows : SmartScreen peut afficher un avertissement.
-
-          L'archive est signée par GitHub Actions. Pour vérifier qu'elle vient bien de ce dépôt :
-
-              gh attestation verify RMoney-*-windows-x64.zip --repo WinstoneDev/RMoney
-          NOTES
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "RMoney ${GITHUB_REF_NAME#v}" --notes-file notes.md dist/*.zip dist/*.sha256
+          v=${GITHUB_REF_NAME#v}
+          awk -v v="## $v" '$0==v{p=1;next} /^## /{p=0} p' CHANGELOG.md > notes.md
+          sed "s/@V@/$v/g" packaging/notes.md >> notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "RMoney $v" --notes-file notes.md dist/*

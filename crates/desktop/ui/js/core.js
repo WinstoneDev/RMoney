@@ -24,8 +24,10 @@ export async function api(cmd, args = {}) {
 }
 
 export async function upload(file) {
+  // WebKit ne transmet pas un fichier tel quel à un protocole interne.
+  const body = await file.arrayBuffer()
   return read(await fetch('/import', {
-    method: 'POST', headers: { 'x-file-name': encodeURIComponent(file.name) }, body: file,
+    method: 'POST', headers: { 'x-file-name': encodeURIComponent(file.name) }, body,
   }))
 }
 
@@ -83,7 +85,9 @@ export function field({ name, label, type = 'text', value, options, hint, wide, 
   } else {
     const amount = type === 'amount'
     input = h('input', {
-      type: amount ? 'text' : type, inputmode: amount ? 'decimal' : null, autocomplete: 'off', ...common,
+      type: amount ? 'text' : type, inputmode: amount ? 'decimal' : null, autocomplete: 'off',
+      // Visible seulement si le moteur n'a pas de sélecteur de date.
+      placeholder: type === 'date' ? 'AAAA-MM-JJ' : null, ...common,
     })
     if (value != null) input.value = value
   }

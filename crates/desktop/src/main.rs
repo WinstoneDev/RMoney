@@ -14,14 +14,14 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
-use tao::event_loop::{ControlFlow, EventLoop};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::window::{Window, WindowBuilder};
 use wry::http::{header, Request, Response};
 use wry::{NewWindowResponse, RequestAsyncResponder, WebContext, WebView, WebViewBuilder};
 
 type Failure = Box<dyn std::error::Error>;
 
-const HELP: &str = "rmoney-desktop [--demo] [--data-dir DOSSIER]";
+const HELP: &str = "rmoney-desktop [--demo] [--check] [--data-dir DOSSIER]";
 
 /// Les données ne sortent jamais de la page : aucune origine externe admise.
 const CSP: &str = "default-src 'none'; script-src 'self' rmoney:; style-src 'self' rmoney:; \
@@ -67,15 +67,18 @@ enum Job {
 
 struct Options {
     demo: bool,
+    /// Autocontrôle sur données fictives, puis sortie avec un code.
+    check: bool,
     dir: PathBuf,
 }
 
 fn options() -> Result<Options, Failure> {
-    let (mut demo, mut dir) = (false, None);
+    let (mut demo, mut check, mut dir) = (false, false, None);
     let mut args = std::env::args_os().skip(1);
     while let Some(a) = args.next() {
         match a.to_str() {
             Some("--demo") => demo = true,
+            Some("--check") => (demo, check) = (true, true),
             Some("--data-dir") => dir = Some(PathBuf::from(args.next().ok_or(HELP)?)),
             _ => return Err(HELP.into()),
         }
@@ -84,21 +87,24 @@ fn options() -> Result<Options, Failure> {
         Some(d) => d,
         None => default_dir().ok_or("Dossier de données introuvable : utiliser --data-dir.")?,
     };
-    Ok(Options { demo, dir })
+    Ok(Options { demo, check, dir })
 }
 
 fn default_dir() -> Option<PathBuf> {
-    let var = |k| {
+    data_dir(std::env::consts::OS, |k| {
         std::env::var_os(k)
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
-    };
-    if cfg!(windows) {
-        var("LOCALAPPDATA").map(|d| d.join("RMoney"))
-    } else {
-        var("XDG_DATA_HOME")
+    })
+}
+
+fn data_dir(os: &str, var: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
+    match os {
+        "windows" => var("LOCALAPPDATA").map(|d| d.join("RMoney")),
+        "macos" => var("HOME").map(|d| d.join("Library/Application Support/RMoney")),
+        _ => var("XDG_DATA_HOME")
             .or_else(|| Some(var("HOME")?.join(".local/share")))
-            .map(|d| d.join("rmoney"))
+            .map(|d| d.join("rmoney")),
     }
 }
 
@@ -200,9 +206,19 @@ fn work(mut app: App, jobs: &Receiver<Job>) {
     }
 }
 
-fn view(window: &Window, context: &mut WebContext, jobs: Sender<Job>) -> Result<WebView, Failure> {
+fn view(
+    window: &Window,
+    context: &mut WebContext,
+    jobs: Sender<Job>,
+    check: Option<EventLoopProxy<bool>>,
+) -> Result<WebView, Failure> {
     let ours = |url: &str| {
         url.starts_with("rmoney://localhost") || url.starts_with("http://rmoney.localhost/")
+    };
+    let url = if check.is_some() {
+        "rmoney://localhost/?check"
+    } else {
+        "rmoney://localhost/"
     };
     let builder = WebViewBuilder::new_with_web_context(context)
         // Rien n'est conservé par le navigateur : ni cache, ni historique.
@@ -210,11 +226,16 @@ fn view(window: &Window, context: &mut WebContext, jobs: Sender<Job>) -> Result<
         .with_general_autofill_enabled(false)
         .with_hotkeys_zoom(true)
         .with_asynchronous_custom_protocol("rmoney".into(), move |_, request, responder| {
+            if let Some(check) = check.as_ref().filter(|_| request.uri().path() == "/check") {
+                eprintln!("{}", String::from_utf8_lossy(request.body()));
+                let _ = check.send_event(request.body() == b"ok");
+                return responder.respond(respond(200, "text/plain", &b""[..]));
+            }
             let _ = jobs.send(Job::Request(request, responder));
         })
         .with_navigation_handler(move |url| ours(&url))
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-        .with_url("rmoney://localhost/");
+        .with_url(url);
     #[cfg(windows)]
     let webview = {
         use wry::WebViewBuilderExtWindows;
@@ -234,6 +255,55 @@ fn view(window: &Window, context: &mut WebContext, jobs: Sender<Job>) -> Result<
     Ok(webview)
 }
 
+/// Menu de l'application : c'est lui qui porte ⌘C, ⌘V et ⌘Q sous macOS.
+#[cfg(target_os = "macos")]
+fn menu() -> Result<muda::Menu, Failure> {
+    use muda::{Menu, PredefinedMenuItem as Item, Submenu};
+    let app = Submenu::with_items(
+        "RMoney",
+        true,
+        &[
+            &Item::hide(Some("Masquer RMoney")),
+            &Item::hide_others(Some("Masquer les autres")),
+            &Item::show_all(Some("Tout afficher")),
+            &Item::separator(),
+            &Item::quit(Some("Quitter RMoney")),
+        ],
+    )?;
+    let edit = Submenu::with_items(
+        "Édition",
+        true,
+        &[
+            &Item::undo(Some("Annuler")),
+            &Item::redo(Some("Rétablir")),
+            &Item::separator(),
+            &Item::cut(Some("Couper")),
+            &Item::copy(Some("Copier")),
+            &Item::paste(Some("Coller")),
+            &Item::select_all(Some("Tout sélectionner")),
+        ],
+    )?;
+    let window = Submenu::with_items(
+        "Fenêtre",
+        true,
+        &[
+            &Item::minimize(Some("Réduire")),
+            &Item::fullscreen(Some("Plein écran")),
+        ],
+    )?;
+    let menu = Menu::with_items(&[&app, &edit, &window])?;
+    menu.init_for_nsapp();
+    Ok(menu)
+}
+
+/// Laisse finir l'écriture en cours et ferme la base proprement.
+fn finish(jobs: &Sender<Job>) {
+    let (done, wait) = channel();
+    if !CHOOSING.load(Ordering::SeqCst) && jobs.send(Job::Quit(done)).is_ok() {
+        let _ = wait.recv_timeout(Duration::from_secs(5));
+    }
+}
+
 fn start() -> Result<(), Failure> {
     let options = options()?;
     let cache = options.dir.join("webview");
@@ -250,7 +320,17 @@ fn start() -> Result<(), Failure> {
         .name("donnees".into())
         .spawn(move || work(app, &inbox))?;
 
-    let event_loop = EventLoop::new();
+    let event_loop = EventLoopBuilder::<bool>::with_user_event().build();
+    let check = options.check.then(|| event_loop.create_proxy());
+    if let Some(late) = check.clone() {
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(90));
+            eprintln!("échec : délai dépassé");
+            let _ = late.send_event(false);
+        });
+    }
+    #[cfg(target_os = "macos")]
+    let _menu = menu()?;
     let window = WindowBuilder::new()
         .with_title(if options.demo {
             "RMoney · démonstration"
@@ -260,25 +340,35 @@ fn start() -> Result<(), Failure> {
         .with_inner_size(LogicalSize::new(1240.0, 820.0))
         .with_min_inner_size(LogicalSize::new(420.0, 480.0))
         .build(&event_loop)?;
+    #[cfg(windows)]
+    {
+        use tao::platform::windows::IconExtWindows;
+        // Icône n° 1 de l'exécutable, posée par build.rs.
+        window.set_window_icon(tao::window::Icon::from_resource(1, None).ok());
+    }
     // Sans dossier explicite, WebView2 écrit à côté de l'exécutable, ce qui
     // échoue dans un emplacement protégé.
     let mut context = WebContext::new(Some(cache));
-    let webview = view(&window, &mut context, jobs.clone())?;
+    let webview = view(&window, &mut context, jobs.clone(), check)?;
 
     event_loop.run(move |event, _, flow| {
         let _keep = (&webview, &context);
         *flow = ControlFlow::Wait;
-        if let Event::WindowEvent {
-            event: WindowEvent::CloseRequested,
-            ..
-        } = event
-        {
-            // Laisser finir l'écriture en cours et fermer la base proprement.
-            let (done, wait) = channel();
-            if !CHOOSING.load(Ordering::SeqCst) && jobs.send(Job::Quit(done)).is_ok() {
-                let _ = wait.recv_timeout(Duration::from_secs(5));
+        match event {
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                finish(&jobs);
+                *flow = ControlFlow::Exit;
             }
-            *flow = ControlFlow::Exit;
+            Event::UserEvent(ok) => {
+                finish(&jobs);
+                *flow = ControlFlow::ExitWithCode(i32::from(!ok));
+            }
+            // ⌘Q sous macOS ne passe pas par la fermeture de la fenêtre.
+            Event::LoopDestroyed => finish(&jobs),
+            _ => {}
         }
     })
 }
@@ -298,6 +388,18 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dossier_de_donnees_selon_le_systeme() {
+        let dir = |os| data_dir(os, |k| (k != "XDG_DATA_HOME").then(|| PathBuf::from(k)));
+        let at = |parts: &[&str]| Some(parts.iter().collect::<PathBuf>());
+        assert_eq!(dir("windows"), at(&["LOCALAPPDATA", "RMoney"]));
+        assert_eq!(
+            dir("macos"),
+            at(&["HOME", "Library", "Application Support", "RMoney"])
+        );
+        assert_eq!(dir("linux"), at(&["HOME", ".local", "share", "rmoney"]));
+    }
 
     #[test]
     fn noms_de_fichiers_encodes() {

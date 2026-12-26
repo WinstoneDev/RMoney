@@ -10,7 +10,7 @@ Transaction {id, account_id, booked_on, amount_minor, currency, label, external_
 |---|---|---|
 | `src/` | Domaine : montants, dates, CSV, doublons, budget, récurrences, trésorerie, scénarios. Ni disque, ni réseau, ni horloge. | aucune |
 | `crates/app/` | Cas d'usage, SQLite, migrations, coffre, commandes JSON typées (`api.rs`). | rusqlite, serde, age |
-| `crates/desktop/` | Fenêtre, boîtes de dialogue, interface embarquée (`ui/`). | wry, tao, rfd |
+| `crates/desktop/` | Fenêtre, boîtes de dialogue, interface embarquée (`ui/`). | wry, tao, rfd, muda (macOS) |
 
 L'interface appelle `POST /api` avec `{cmd, today, …}` par le protocole interne `rmoney:`. Il n'y a ni port réseau ni commande shell. La date du jour vient de l'interface ; `Files` abstrait les boîtes de dialogue et les tests le remplacent. Un seul fil touche aux données, ce qui garde la fenêtre fluide.
 
@@ -46,7 +46,15 @@ Toutes sont permissives (MIT, Apache-2.0, BSD, Zlib, Unicode).
 | age | Chiffrement au format age, relisible avec l'outil `age` | MIT ou Apache-2.0 | principale source de dépendances indirectes |
 | wry, tao | Vue web du système et fenêtre | Apache-2.0, MIT | WebView2 ou WebKitGTK requis |
 | rfd | Boîtes de dialogue natives | MIT | faible |
+| muda | Menu macOS : copier-coller au clavier et ⌘Q | MIT ou Apache-2.0 | macOS seulement |
+| winresource | Icône et version de l'exécutable Windows | MIT | compilation seulement |
 | tempfile | Tests seulement | MIT ou Apache-2.0 | nul à l'exécution |
+
+## Distribution
+
+`packaging/` contient un script `build.sh` et un script de contrôle par système. Le flux `package.yml` construit les sept fichiers, les installe et les contrôle avec `--check` sur le système visé ; `release.yml` l'appelle pour chaque étiquette `v*`, puis signe la provenance et publie. Sous Windows, le runtime C est lié à l'exécutable (`.cargo/config.toml`).
+
+L'installateur Windows utilise Inno Setup. Celui de Linux est un script `sh` suivi d'une archive, avec zenity si présent. Les données restent hors du dossier d'installation et survivent à la désinstallation.
 
 ## Choix et limites
 
