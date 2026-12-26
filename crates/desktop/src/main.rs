@@ -1,9 +1,10 @@
 //! Fenêtre native de RMoney. Aucun port réseau : l'interface embarquée parle
-//! au moteur par un protocole interne à la vue web.
+//! au moteur par un protocole interne à la vue web. Seul `update` télécharge.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 
 mod assets;
+mod update;
 
 use rmoney_app::{App, Files, Store, WORK_FACTOR};
 use std::borrow::Cow;
@@ -11,17 +12,19 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Arc;
 use std::time::Duration;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::window::{Window, WindowBuilder};
+use update::Updater;
 use wry::http::{header, Request, Response};
 use wry::{NewWindowResponse, RequestAsyncResponder, WebContext, WebView, WebViewBuilder};
 
 type Failure = Box<dyn std::error::Error>;
 
-const HELP: &str = "rmoney-desktop [--demo] [--check] [--data-dir DOSSIER]";
+const HELP: &str = "rmoney-desktop [--demo] [--check] [--update DOSSIER] [--data-dir DOSSIER]";
 
 /// Les données ne sortent jamais de la page : aucune origine externe admise.
 const CSP: &str = "default-src 'none'; script-src 'self' rmoney:; style-src 'self' rmoney:; \
@@ -65,20 +68,32 @@ enum Job {
     Quit(Sender<()>),
 }
 
+/// Demandes adressées à la fenêtre.
+#[derive(Debug, Clone, Copy)]
+enum Signal {
+    /// Résultat de l'autocontrôle.
+    Checked(bool),
+    /// Installer la mise à jour prête, puis rouvrir.
+    Restart,
+}
+
 struct Options {
     demo: bool,
     /// Autocontrôle sur données fictives, puis sortie avec un code.
     check: bool,
+    /// Installe depuis un dossier local, puis rouvre l'application.
+    update: Option<PathBuf>,
     dir: PathBuf,
 }
 
 fn options() -> Result<Options, Failure> {
-    let (mut demo, mut check, mut dir) = (false, false, None);
+    let (mut demo, mut check, mut update, mut dir) = (false, false, None, None);
     let mut args = std::env::args_os().skip(1);
     while let Some(a) = args.next() {
         match a.to_str() {
             Some("--demo") => demo = true,
             Some("--check") => (demo, check) = (true, true),
+            Some("--update") => update = Some(PathBuf::from(args.next().ok_or(HELP)?)),
             Some("--data-dir") => dir = Some(PathBuf::from(args.next().ok_or(HELP)?)),
             _ => return Err(HELP.into()),
         }
@@ -87,7 +102,12 @@ fn options() -> Result<Options, Failure> {
         Some(d) => d,
         None => default_dir().ok_or("Dossier de données introuvable : utiliser --data-dir.")?,
     };
-    Ok(Options { demo, check, dir })
+    Ok(Options {
+        demo,
+        check,
+        update,
+        dir,
+    })
 }
 
 fn default_dir() -> Option<PathBuf> {
@@ -164,6 +184,35 @@ fn route(app: &mut App, request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8
     respond(if ok { 200 } else { 422 }, "application/json", body)
 }
 
+/// Mises à jour, hors du fil des données : un téléchargement ne bloque rien.
+fn update_route(
+    path: &str,
+    updater: &Updater,
+    window: &EventLoopProxy<Signal>,
+) -> Response<Cow<'static, [u8]>> {
+    let retry = match path {
+        "/update/check" => false,
+        "/update/retry" => true,
+        "/update/cancel" => {
+            updater.cancel();
+            return respond(200, "application/json", &b"null"[..]);
+        }
+        "/update/restart" => {
+            let _ = window.send_event(Signal::Restart);
+            return respond(200, "application/json", &b"null"[..]);
+        }
+        _ => return respond(404, "text/plain", &b"introuvable"[..]),
+    };
+    match updater.check(retry) {
+        Ok(status) => respond(200, "application/json", status.json().into_bytes()),
+        Err(message) => {
+            eprintln!("mise à jour : {message}");
+            let body = serde_json::json!({ "code": "update", "message": message });
+            respond(422, "application/json", body.to_string().into_bytes())
+        }
+    }
+}
+
 fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -210,12 +259,14 @@ fn view(
     window: &Window,
     context: &mut WebContext,
     jobs: Sender<Job>,
-    check: Option<EventLoopProxy<bool>>,
+    updater: Arc<Updater>,
+    signals: EventLoopProxy<Signal>,
+    check: bool,
 ) -> Result<WebView, Failure> {
     let ours = |url: &str| {
         url.starts_with("rmoney://localhost") || url.starts_with("http://rmoney.localhost/")
     };
-    let url = if check.is_some() {
+    let url = if check {
         "rmoney://localhost/?check"
     } else {
         "rmoney://localhost/"
@@ -226,10 +277,18 @@ fn view(
         .with_general_autofill_enabled(false)
         .with_hotkeys_zoom(true)
         .with_asynchronous_custom_protocol("rmoney".into(), move |_, request, responder| {
-            if let Some(check) = check.as_ref().filter(|_| request.uri().path() == "/check") {
+            let path = request.uri().path();
+            if check && path == "/check" {
                 eprintln!("{}", String::from_utf8_lossy(request.body()));
-                let _ = check.send_event(request.body() == b"ok");
+                let _ = signals.send_event(Signal::Checked(request.body() == b"ok"));
                 return responder.respond(respond(200, "text/plain", &b""[..]));
+            }
+            if request.method() == "POST" && path.starts_with("/update/") {
+                let (path, updater, signals) = (path.to_owned(), updater.clone(), signals.clone());
+                std::thread::spawn(move || {
+                    responder.respond(update_route(&path, &updater, &signals));
+                });
+                return;
             }
             let _ = jobs.send(Job::Request(request, responder));
         })
@@ -296,6 +355,15 @@ fn menu() -> Result<muda::Menu, Failure> {
     Ok(menu)
 }
 
+/// Ferme les données, puis installe la mise à jour prête s'il y en a une.
+fn close(window: &Window, jobs: &Sender<Job>, updater: &Updater, relaunch: bool) {
+    window.set_visible(false);
+    finish(jobs);
+    if let Err(e) = updater.apply(relaunch) {
+        eprintln!("mise à jour : {e}");
+    }
+}
+
 /// Laisse finir l'écriture en cours et ferme la base proprement.
 fn finish(jobs: &Sender<Job>) {
     let (done, wait) = channel();
@@ -306,6 +374,15 @@ fn finish(jobs: &Sender<Job>) {
 
 fn start() -> Result<(), Failure> {
     let options = options()?;
+    let updater = Arc::new(Updater::new(&options.dir, !options.demo));
+    if let Some(source) = options.update {
+        // Sans fenêtre : le résultat est dans le code de sortie.
+        if let Err(e) = updater.apply_from(&source) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     let cache = options.dir.join("webview");
     let app = if options.demo {
         App::demo(Box::new(NativeFiles), &utc_today()?)?
@@ -320,13 +397,13 @@ fn start() -> Result<(), Failure> {
         .name("donnees".into())
         .spawn(move || work(app, &inbox))?;
 
-    let event_loop = EventLoopBuilder::<bool>::with_user_event().build();
-    let check = options.check.then(|| event_loop.create_proxy());
-    if let Some(late) = check.clone() {
+    let event_loop = EventLoopBuilder::<Signal>::with_user_event().build();
+    if options.check {
+        let late = event_loop.create_proxy();
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_secs(90));
             eprintln!("échec : délai dépassé");
-            let _ = late.send_event(false);
+            let _ = late.send_event(Signal::Checked(false));
         });
     }
     #[cfg(target_os = "macos")]
@@ -349,7 +426,14 @@ fn start() -> Result<(), Failure> {
     // Sans dossier explicite, WebView2 écrit à côté de l'exécutable, ce qui
     // échoue dans un emplacement protégé.
     let mut context = WebContext::new(Some(cache));
-    let webview = view(&window, &mut context, jobs.clone(), check)?;
+    let webview = view(
+        &window,
+        &mut context,
+        jobs.clone(),
+        updater.clone(),
+        event_loop.create_proxy(),
+        options.check,
+    )?;
 
     event_loop.run(move |event, _, flow| {
         let _keep = (&webview, &context);
@@ -359,15 +443,19 @@ fn start() -> Result<(), Failure> {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                finish(&jobs);
+                close(&window, &jobs, &updater, false);
                 *flow = ControlFlow::Exit;
             }
-            Event::UserEvent(ok) => {
+            Event::UserEvent(Signal::Restart) => {
+                close(&window, &jobs, &updater, true);
+                *flow = ControlFlow::Exit;
+            }
+            Event::UserEvent(Signal::Checked(ok)) => {
                 finish(&jobs);
                 *flow = ControlFlow::ExitWithCode(i32::from(!ok));
             }
             // ⌘Q sous macOS ne passe pas par la fermeture de la fenêtre.
-            Event::LoopDestroyed => finish(&jobs),
+            Event::LoopDestroyed => close(&window, &jobs, &updater, false),
             _ => {}
         }
     })

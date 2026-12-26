@@ -2,7 +2,7 @@
 
 **Budget personnel local, privé et open source.**
 
-Importer des relevés français, comprendre les dépenses et comparer des scénarios de vie. Application de bureau locale : aucun compte, aucun serveur, aucune télémétrie. Les projections dépendent des hypothèses saisies.
+Importer des relevés français, comprendre les dépenses et comparer des scénarios de vie. Application de bureau locale : aucun compte, aucun serveur, aucune télémétrie. Seule connexion : la recherche de mises à jour, désactivable. Les projections dépendent des hypothèses saisies.
 
 ![Vue d'ensemble de RMoney avec des données fictives](docs/images/apercu.png)
 
@@ -19,6 +19,8 @@ Télécharger le fichier correspondant depuis la [dernière version](https://git
 | Linux avec WebKitGTK 4.1 | `linux-x64-setup.run` ou `linux-arm64-setup.run`, à lancer avec `sh` |
 
 L'installation se fait pour l'utilisateur courant, sans droits d'administrateur sous Windows et Linux. Désinstaller conserve les données.
+
+À partir de la 0.1.4, RMoney se met à jour seul : la nouvelle version est téléchargée depuis GitHub, vérifiée, puis installée à la fermeture. Le réglage se trouve dans Confidentialité. Une copie compilée soi-même ne se met pas à jour et ne se connecte pas.
 
 Aucun certificat payant ne signe ces fichiers. Windows peut donc afficher SmartScreen (« Informations complémentaires », « Exécuter quand même ») et macOS demande une autorisation dans Réglages Système, Confidentialité et sécurité. La provenance se vérifie avec `gh attestation verify FICHIER --repo WinstoneDev/RMoney`.
 
@@ -61,7 +63,7 @@ cargo run --locked -- --help
 ~~~sh
 cargo fmt --all --check
 cargo test --locked
-cargo test --locked -p rmoney-desktop
+cargo test --locked -p rmoney-desktop                  # ajouter -- --ignored pour le test réseau
 cargo clippy --workspace --all-targets --locked -- -D warnings
 node --check demo/app.js
 node --test "crates/desktop/ui/tests/*.test.mjs"

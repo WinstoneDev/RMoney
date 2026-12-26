@@ -23,6 +23,9 @@ export async function api(cmd, args = {}) {
   return read(await fetch('/api', { method: 'POST', body: JSON.stringify({ today: today(), cmd, ...args }) }))
 }
 
+/** Commande de la fenêtre, sans passer par les données. */
+export const post = async path => read(await fetch(path, { method: 'POST' }))
+
 export async function upload(file) {
   // WebKit ne transmet pas un fichier tel quel à un protocole interne.
   const body = await file.arrayBuffer()

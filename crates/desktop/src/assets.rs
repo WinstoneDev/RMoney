@@ -13,6 +13,7 @@ static FILES: &[(&str, &[u8])] = assets![
     "js/check.js",
     "js/core.js",
     "js/format.js",
+    "js/update.js",
     "js/charts.js",
     "js/pages/overview.js",
     "js/pages/operations.js",

@@ -264,6 +264,7 @@ const SETTINGS: &[(&str, &str)] = &[
     ("basis", "booked"),
     ("theme", "auto"),
     ("autolock", "10"),
+    ("updates", "on"),
 ];
 
 pub fn settings(c: &Connection) -> Result<Value> {
@@ -278,6 +279,7 @@ pub fn set_setting(c: &Connection, key: &str, value: &str) -> Result<Value> {
     let valid = match key {
         "currency" => Currency::parse(value).is_some(),
         "basis" => matches!(value, "booked" | "value"),
+        "updates" => matches!(value, "on" | "off"),
         "theme" => matches!(value, "auto" | "light" | "dark"),
         "autolock" => value.parse::<u32>().is_ok_and(|n| n <= 240),
         _ => false,

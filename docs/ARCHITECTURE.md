@@ -12,7 +12,7 @@ Transaction {id, account_id, booked_on, amount_minor, currency, label, external_
 | `crates/app/` | Cas d'usage, SQLite, migrations, coffre, commandes JSON typées (`api.rs`). | rusqlite, serde, age |
 | `crates/desktop/` | Fenêtre, boîtes de dialogue, interface embarquée (`ui/`). | wry, tao, rfd, muda (macOS) |
 
-L'interface appelle `POST /api` avec `{cmd, today, …}` par le protocole interne `rmoney:`. Il n'y a ni port réseau ni commande shell. La date du jour vient de l'interface ; `Files` abstrait les boîtes de dialogue et les tests le remplacent. Un seul fil touche aux données, ce qui garde la fenêtre fluide.
+L'interface appelle `POST /api` avec `{cmd, today, …}` par le protocole interne `rmoney:`. Il n'y a ni port réseau ni commande shell venue de l'interface. La date du jour vient de l'interface ; `Files` abstrait les boîtes de dialogue et les tests le remplacent. Un seul fil touche aux données, ce qui garde la fenêtre fluide.
 
 `cargo test` à la racine couvre le domaine et l'application ; le bureau se compile avec `-p rmoney-desktop`, car il demande une vue web.
 
@@ -46,6 +46,7 @@ Toutes sont permissives (MIT, Apache-2.0, BSD, Zlib, Unicode).
 | age | Chiffrement au format age, relisible avec l'outil `age` | MIT ou Apache-2.0 | principale source de dépendances indirectes |
 | wry, tao | Vue web du système et fenêtre | Apache-2.0, MIT | WebView2 ou WebKitGTK requis |
 | rfd | Boîtes de dialogue natives | MIT | faible |
+| sha2 | Contrôle des mises à jour | MIT ou Apache-2.0 | nul : déjà présent par age |
 | muda | Menu macOS : copier-coller au clavier et ⌘Q | MIT ou Apache-2.0 | macOS seulement |
 | winresource | Icône et version de l'exécutable Windows | MIT | compilation seulement |
 | tempfile | Tests seulement | MIT ou Apache-2.0 | nul à l'exécution |
@@ -55,6 +56,18 @@ Toutes sont permissives (MIT, Apache-2.0, BSD, Zlib, Unicode).
 `packaging/` contient un script `build.sh` et un script de contrôle par système. Le flux `package.yml` construit les sept fichiers, les installe et les contrôle avec `--check` sur le système visé ; `release.yml` l'appelle pour chaque étiquette `v*`, puis signe la provenance et publie. Sous Windows, le runtime C est lié à l'exécutable (`.cargo/config.toml`).
 
 L'installateur Windows utilise Inno Setup. Celui de Linux est un script `sh` suivi d'une archive, avec zenity si présent. Les données restent hors du dossier d'installation et survivent à la désinstallation.
+
+### Mises à jour
+
+`crates/desktop/src/update.rs` lit `SHA256SUMS` de la dernière version : ce fichier donne à la fois le numéro et la somme du fichier du système. L'installateur est téléchargé dans `maj/`, sous le dossier de données, puis lancé une fois la base fermée.
+
+- **Windows** : installateur silencieux (`/MAJ=1`), qui attend la fin de l'application et la relance si demandé.
+- **macOS** : copie depuis l'image disque à côté du paquet, contrôle de signature, puis deux renommages.
+- **Linux** : `install.sh --update`, par renommage.
+
+Seule une copie posée par un installateur se met à jour. `maj/essai` retient la version tentée : si elle n'est pas en place au démarrage suivant, l'interface le signale au lieu de recommencer sans fin. `maj/` peut être supprimé sans risque. `--update DOSSIER` installe depuis un dossier local et sert aux contrôles.
+
+Le téléchargement passe par `curl` (présent dans Windows 10 et macOS) ou `wget` : pas de pile TLS embarquée, proxy et certificats du système. La somme vient du même compte que le fichier ; une clé de signature séparée protégerait mieux, au prix d'un secret à conserver sans jamais le perdre.
 
 ## Choix et limites
 

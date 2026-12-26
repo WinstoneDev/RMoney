@@ -226,6 +226,17 @@ fn remboursement_et_date_de_valeur() {
 }
 
 #[test]
+fn mises_a_jour_actives_et_desactivables() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut b = open(dir.path());
+    let updates = |b: &mut Bench| b.ok(json!({"cmd":"state"}))["settings"]["updates"].clone();
+    assert_eq!(updates(&mut b), "on");
+    b.ok(json!({"cmd":"setting","key":"updates","value":"off"}));
+    assert_eq!(updates(&mut b), "off");
+    b.refused(json!({"cmd":"setting","key":"updates","value":"peut-être"}));
+}
+
+#[test]
 fn rapprochement_signale_l_ecart() {
     let dir = tempfile::tempdir().unwrap();
     let mut b = open(dir.path());

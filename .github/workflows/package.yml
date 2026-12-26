@@ -22,7 +22,9 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup target add ${{ matrix.target }}
       - if: matrix.arch != 'arm64'
-        run: cargo test --locked --target ${{ matrix.target }}
+        run: |
+          cargo test --locked --target ${{ matrix.target }}
+          cargo test --locked -p rmoney-desktop --target ${{ matrix.target }} -- --ignored
       - run: bash packaging/windows/build.sh ${{ matrix.arch }}
       - uses: actions/upload-artifact@v7
         with:
@@ -59,6 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: cargo test --locked
+      - run: cargo test --locked -p rmoney-desktop -- --ignored
       - run: bash packaging/macos/build.sh ${{ matrix.name }}
       - run: bash packaging/macos/check.sh dist/*.dmg "$PWD/capture.png"
       - if: always()
@@ -82,6 +85,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev xvfb imagemagick expect desktop-file-utils xdg-user-dirs
       - run: cargo test --locked
+      - run: cargo test --locked -p rmoney-desktop -- --ignored
       - run: bash packaging/linux/build.sh
       - run: xvfb-run -s "-screen 0 1280x860x24" dbus-run-session bash packaging/linux/check.sh dist/*.run "$PWD/capture.png"
       - if: always()

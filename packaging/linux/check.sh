@@ -38,6 +38,20 @@ timeout 120 "$dir/rmoney" --check
 # Une mise à jour garde le même dossier.
 "$setup" --accept-license --dir "$dir" --no-desktop
 test -x "$dir/rmoney"
+# Mise à jour par l'application elle-même, raccourci conservé.
+"$setup" --accept-license --dir "$dir" --desktop
+maj=$(mktemp -d); cp "$setup" "$maj/"
+(cd "$maj" && sha256sum *.run > SHA256SUMS)
+rm "$dir/LICENSE"
+"$dir/rmoney" --update "$maj"
+sleep 8
+test -f "$dir/LICENSE"; test -x "$desktop/RMoney.desktop"
+pkill -x rmoney
+echo altere >> "$maj/$(basename "$setup")"; rm "$dir/LICENSE"
+if "$dir/rmoney" --update "$maj"; then echo "fichier altéré accepté" >&2; exit 1; fi
+test ! -e "$dir/LICENSE"
+"$setup" --accept-license --dir "$dir" --no-desktop
+rm -f "$desktop/RMoney.desktop"
 # Un dossier déjà occupé n'est pas mélangé à RMoney.
 mkdir -p "$HOME/occupe"; touch "$HOME/occupe/a"
 "$setup" --accept-license --dir "$HOME/occupe" --desktop

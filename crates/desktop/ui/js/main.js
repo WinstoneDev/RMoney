@@ -1,6 +1,7 @@
 // Navigation, état partagé et verrouillage.
 import { api, attempt, button, field, h, whenLocked } from './core.js'
 import { addMonths, today } from './format.js'
+import { updateNotice, watchUpdates } from './update.js'
 import overview from './pages/overview.js'
 import operations from './pages/operations.js'
 import importing from './pages/importing.js'
@@ -87,6 +88,7 @@ async function show(moved) {
     // Une navigation plus récente a pris la main.
     if (mine !== ticket) return
     chrome(name in PAGES ? name : 'apercu')
+    if (state.mode !== 'demo' && state.settings.updates === 'on') watchUpdates(updated)
     document.title = `${title} · RMoney`
     root.replaceChildren(...[content].flat().filter(Boolean))
   })
@@ -108,12 +110,24 @@ function chrome(current) {
   menu.querySelector('nav').replaceChildren(...Object.entries(PAGES).map(([key, [label, icon]]) =>
     h('a', { href: `#${key}`, 'aria-current': key === current ? 'page' : null },
       h('svg:svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('svg:path', { d: icon })), label)))
+  foot()
+}
+
+function foot() {
   const { mode, version } = ctx.state
   menu.querySelector('#menu-foot').replaceChildren(...[
     mode === 'demo' && h('span', { class: 'tag warn' }, 'Données fictives'),
     mode === 'vault' && button('Verrouiller', lock, { class: 'small' }),
     h('span', null, `Version ${version}`),
+    ...updateNotice(),
   ].filter(Boolean))
+}
+
+/** Le résultat arrive plus tard : ne pas reconstruire une page en cours de saisie. */
+function updated() {
+  if (!ctx.state) return
+  foot()
+  dispatchEvent(new Event('maj'))
 }
 
 function locked() {

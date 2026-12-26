@@ -36,6 +36,26 @@ $image.Save($Shot)
 $app.CloseMainWindow() | Out-Null
 Assert ($app.WaitForExit(15000)) 'la démonstration ne se ferme pas'
 
+# Mise à jour par l'application elle-même : fichiers remplacés, puis relance.
+$maj = "$env:TEMP\maj-essai"
+New-Item -ItemType Directory -Force $maj | Out-Null
+$copy = Join-Path $maj (Split-Path $Setup -Leaf)
+Copy-Item $Setup $copy
+"$((Get-FileHash $copy).Hash.ToLower())  $(Split-Path $Setup -Leaf)" | Set-Content "$maj\SHA256SUMS"
+Remove-Item "$dir\LICENSE.txt", $link
+$app = Start-Process $exe '--update', "`"$maj`"" -PassThru -Wait
+Assert ($app.ExitCode -eq 0) "mise à jour : code $($app.ExitCode)"
+for ($i = 0; $i -lt 60 -and -not (Get-Process RMoney -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+$app = Get-Process RMoney
+Assert (Test-Path "$dir\LICENSE.txt") 'mise à jour non installée'
+Assert (-not (Test-Path $link)) 'raccourci supprimé revenu'
+Start-Sleep 8
+$app.CloseMainWindow() | Out-Null
+Assert ($app.WaitForExit(15000)) 'la fenêtre rouverte ne se ferme pas'
+Add-Content $copy 'altere'
+$app = Start-Process $exe '--update', "`"$maj`"" -PassThru -Wait
+Assert ($app.ExitCode -eq 1) 'fichier altéré accepté'
+
 $p = Start-Process "$dir\unins000.exe" '/VERYSILENT', '/SUPPRESSMSGBOXES' -PassThru -Wait
 Start-Sleep 3
 Assert (-not (Test-Path $exe)) 'exécutable encore présent'

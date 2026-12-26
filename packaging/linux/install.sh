@@ -18,6 +18,7 @@ Options :
   --dir DOSSIER      dossier d'installation (absolu)
   --desktop          créer un raccourci sur le bureau
   --no-desktop       ne pas en créer
+  --update           mettre à jour sans question, en gardant les raccourcis
   --text             questions dans le terminal, sans fenêtre
 Avec --accept-license, aucune question n'est posée.
 TXT
@@ -31,6 +32,7 @@ while [ $# -gt 0 ]; do
     --desktop) shortcut=yes ;;
     --no-desktop) shortcut=no ;;
     --text) force_text=yes ;;
+    --update) accepted=yes; shortcut=keep ;;
     --help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
   esac
@@ -115,6 +117,13 @@ if [ "$shortcut" = yes ]; then
   desktop=$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")
   # xdg-user-dir répond le dossier personnel quand aucun bureau n'existe.
   if [ "$desktop" = "$HOME" ] || [ ! -d "$desktop" ]; then desktop=; fi
+fi
+
+if [ "$shortcut" = keep ]; then
+  [ -f "$dir/.rmoney-install" ] || fail "RMoney n'est pas installé dans $dir."
+  desktop=$(sed -n 's/^desktop="\(.*\)"$/\1/p' "$dir/desinstaller.sh" 2>/dev/null || :)
+  # Un raccourci supprimé par la personne ne revient pas.
+  [ -f "$desktop/RMoney.desktop" ] || desktop=
 fi
 
 mkdir -p "$dir" "$apps" || fail "Impossible d'écrire dans $dir."

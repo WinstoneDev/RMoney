@@ -1,5 +1,6 @@
 import { api, ApiError, attempt, button, dialog, field, h, section, toast } from '../core.js'
 import { head } from '../main.js'
+import { message, stopUpdates, updateActions } from '../update.js'
 
 export default async function privacy(ctx) {
   const { mode, settings, dir, min_passphrase: min, currencies } = ctx.state
@@ -8,6 +9,7 @@ export default async function privacy(ctx) {
     onchange: e => attempt(async () => {
       await api('setting', { key, value: e.target.value })
       if (key === 'currency') ctx.currency = e.target.value
+      if (key === 'updates' && e.target.value === 'off') await stopUpdates()
       await ctx.refresh()
     }) })
   const pass = (name, label, hint) => field({ name, label, type: 'password', hint, wide: true })
@@ -49,9 +51,19 @@ export default async function privacy(ctx) {
   })
   const csv = () => attempt(async () => done(await api('export_csv'), 'Export enregistré.'))
 
+  const news = h('div', { class: 'grid one', role: 'status' })
+  const redraw = () => {
+    const focused = news.contains(document.activeElement)
+    news.replaceChildren(h('p', null, message()), h('div', { class: 'actions' }, updateActions()))
+    if (focused) news.querySelector('button')?.focus()
+  }
+  redraw()
+  const follow = () => news.isConnected ? redraw() : removeEventListener('maj', follow)
+  addEventListener('maj', follow)
+
   return [
     head('Confidentialité et réglages'),
-    h('p', { class: 'note plain' }, 'RMoney ne se connecte à aucun serveur et n’envoie aucune mesure d’usage.'),
+    h('p', { class: 'note plain' }, 'Vos données restent sur cet ordinateur et aucune mesure d’usage n’est envoyée. La seule connexion possible est la recherche de mises à jour sur GitHub.'),
     h('div', { class: 'cards' },
       section('Verrouillage', h('span', { class: vault ? 'tag good' : 'tag' }, demo ? 'En mémoire' : vault ? 'Chiffré' : 'Non chiffré'),
         h('p', null, demo ? 'La démonstration garde tout en mémoire : rien à protéger.'
@@ -71,6 +83,9 @@ export default async function privacy(ctx) {
         await api('recurrence_restore_ignored')
         toast('Elles réapparaîtront dans les prévisions.')
       }), { class: 'small' }))),
+      !demo && section('Mises à jour', null,
+        setting('updates', 'Mises à jour automatiques', [['on', 'Activées'], ['off', 'Désactivées']], 'RMoney consulte GitHub au démarrage puis chaque jour. GitHub voit votre adresse IP, comme pour toute visite, mais aucune donnée de RMoney.'),
+        settings.updates === 'on' && news),
       !demo && section('Emplacement', null, h('p', { class: 'muted' }, 'Dossier des données :'), h('code', { class: 'path' }, dir))),
   ]
 }

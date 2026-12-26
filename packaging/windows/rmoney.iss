@@ -64,7 +64,7 @@ Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignor
 
 [Icons]
 Name: "{autoprograms}\RMoney"; Filename: "{app}\RMoney.exe"
-Name: "{autodesktop}\RMoney"; Filename: "{app}\RMoney.exe"; Tasks: desktopicon
+Name: "{autodesktop}\RMoney"; Filename: "{app}\RMoney.exe"; Tasks: desktopicon; Check: WantsDesktopIcon
 
 [Run]
 Filename: "{app}\RMoney.exe"; Description: "{cm:LaunchProgram,RMoney}"; Flags: nowait postinstall skipifsilent
@@ -72,6 +72,66 @@ Filename: "{app}\RMoney.exe"; Description: "{cm:LaunchProgram,RMoney}"; Flags: n
 [Code]
 const
   Client = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+var
+  Relaunch: String;
+
+{ Mise à jour lancée par RMoney : aucune question, et ce que la personne a
+  retiré, comme le raccourci du bureau, ne revient pas. }
+function Updating: Boolean;
+begin
+  Result := ExpandConstant('{param:MAJ|0}') = '1';
+end;
+
+function WantsDesktopIcon: Boolean;
+begin
+  Result := not Updating or FileExists(ExpandConstant('{autodesktop}\RMoney.lnk'));
+end;
+
+function InUse(const Name: String): Boolean;
+var
+  F: TFileStream;
+begin
+  Result := False;
+  if FileExists(Name) then
+    try
+      F := TFileStream.Create(Name, fmOpenReadWrite or fmShareExclusive);
+      F.Free;
+    except
+      Result := True;
+    end;
+end;
+
+{ RMoney lance l'installateur juste avant de se fermer : attendre sa fin. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  I: Integer;
+  Exe: String;
+begin
+  Result := '';
+  if not Updating then
+    exit;
+  Exe := ExpandConstant('{app}\RMoney.exe');
+  if ExpandConstant('{param:RELANCE|0}') = '1' then
+    Relaunch := Exe;
+  I := 0;
+  while InUse(Exe) and (I < 100) do
+  begin
+    Sleep(200);
+    I := I + 1;
+  end;
+  if InUse(Exe) then
+    Result := 'RMoney est encore ouvert.';
+end;
+
+{ Réussite ou échec, rouvrir l'application si elle s'est fermée pour cela. }
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if Relaunch <> '' then
+    Exec(Relaunch, '', '', SW_SHOWNORMAL, ewNoWait, Code);
+end;
 
 function HasWebView2: Boolean;
 var

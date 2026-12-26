@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 0.1.4
+
+- Mises à jour automatiques. RMoney cherche une nouvelle version sur GitHub au démarrage puis chaque jour, la télécharge, vérifie sa somme SHA-256 et l'installe à la fermeture, ou tout de suite avec « Redémarrer ». Réglage dans Confidentialité pour les désactiver.
+- Seule la 0.1.4 et les suivantes se mettent à jour seules : installer celle-ci à la main, par-dessus l'ancienne.
+
 ## 0.1.3
 
 - Installateur Windows en trois versions : x64, x86 et ARM64. Licence, choix du dossier, raccourci facultatif sur le bureau, désinstallation qui conserve les données. L'archive zip disparaît.
